@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Six Pillars Growth Tracker</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#0f6e5c">
+<meta name="claude:search" content="A personal development tracker built on six pillars of growth. Check in daily, log progress on quarterly goals, and see a hexagon chart, growth index, levels and badges. A mobile-style habit and goal tracker app.">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef3f1;--card:#fff;--ink:#14302b;--mute:#56706a;--line:#cfddd8;--act:#0f6e5c;--on:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f201d;--card:#183029;--ink:#e7f2ee;--mute:#9bb5ae;--line:#2d4a43;--act:#5fd0b5;--on:#08231d;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f201d;--card:#183029;--ink:#e7f2ee;--mute:#9bb5ae;--line:#2d4a43;--act:#5fd0b5;--on:#08231d;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 'Bricolage Grotesque',system-ui,sans-serif}
+main{max-width:480px;margin:auto;padding:20px 16px 100px}
+h1{font-size:1.7rem;font-weight:800;margin:0 0 12px}
+h2{font-size:1.05rem;margin:24px 0 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:10px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+small{color:var(--mute)}
+button,input{font:inherit;color:inherit}
+button{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 14px;cursor:pointer}
+button.on{background:var(--act);color:var(--on);border-color:var(--act)}
+:focus-visible{outline:3px solid var(--act);outline-offset:2px}
+input{width:76px;padding:7px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.bar{height:8px;background:var(--line);border-radius:4px;margin:8px 0;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--act)}
+svg{width:100%;display:block}
+svg text{fill:var(--ink);font-size:12px}
+nav{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--line);display:flex;justify-content:center;gap:4px;padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px))}
+nav button{border:0;flex:1;max-width:116px;padding:8px 4px}
+.hero{display:flex;gap:18px;align-items:center;background:var(--card);border-radius:24px;padding:20px}
+.hero strong{font-size:1.3rem}.hero p{margin:4px 0 0;color:var(--mute)}
+.ring{flex:none;width:132px;height:132px;border-radius:50%;background:conic-gradient(var(--act) calc(var(--v)*1%),var(--line) 0);display:grid;place-items:center}
+.ring>div{width:106px;height:106px;border-radius:50%;background:var(--card);display:grid;place-content:center;text-align:center}
+.ring b{font-size:2.6rem;line-height:1}.ring span{color:var(--mute);font-size:.85rem}
+.stats,.grid{display:grid;gap:10px;grid-template-columns:repeat(3,1fr)}
+.stats{margin-top:10px;text-align:center}.stats b{display:block;font-size:1.5rem}
+.grid{grid-template-columns:repeat(2,1fr)}
+.cta{width:100%;padding:14px;font-weight:600;border-radius:14px}
+.tile{text-align:left;padding:14px;border-radius:18px;font-weight:600}
+.tile .row b{font-size:1.9rem;font-weight:800}
+.icon{font-size:1.3rem;background:color-mix(in srgb,var(--h) 18%,transparent);border-radius:12px;padding:4px 9px}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<nav id="nav"></nav>
+<script>
+const P=[
+['🧠','Intellectual','Learned something new?',[['Books read',12],['Courses completed',4]]],
+['💬','Linguistic','Practised communication?',[['Presentations given',12],['Words written',26000]]],
+['🎨','Cultural','Did something creative or cultural?',[['Creative projects',4],['Cultural events',6]]],
+['🔬','Experiential','Learned by doing?',[['Hands-on projects',4],['Volunteer hours',24]]],
+['💪','Physical','Exercised today?',[['Exercise minutes',7800],['Medical check-up',1]]],
+['❤️','Mental','Looked after your mind?',[['Journal entries',365],['Development books',6]]]];
+const KEY='pillars-v1';
+let S={checks:{},logs:[]},tab='home',sel=0,confirmReset=false;
+try{const x=JSON.parse(localStorage.getItem(KEY));if(x&&x.checks&&x.logs)S=x}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const ago=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()-n);
+const qStart=d=>new Date(d.getFullYear(),Math.floor(d.getMonth()/3)*3,1);
+const target=g=>Math.ceil(g[1]/4);
+const done=(p,g,at=new Date)=>S.logs.filter(l=>l.p===p&&l.g===g&&l.d>=iso(qStart(at))&&l.d<=iso(at)).reduce((a,l)=>a+l.n,0);
+const days=(p,n,at)=>{let c=0;for(let i=0;i<n;i++)if(S.checks[iso(ago(at,i))]?.[p])c++;return c};
+function score(p,at=new Date){
+ const habit=days(p,7,at)/7;
+ const goal=P[p][3].reduce((a,g,i)=>a+Math.min(1,done(p,i,at)/target(g)),0)/2;
+ const steady=days(p,28,at)/28;
+ return Math.round(habit*40+goal*40+steady*20);
+}
+const pgi=at=>Math.round(P.reduce((a,_,i)=>a+score(i,at),0)/6);
+const rating=n=>n>=90?'Elite growth':n>=80?'Excellent':n>=70?'Strong':n>=60?'Developing':'Needs attention';
+function streak(){let d=new Date,n=0;if(!S.checks[iso(d)])d=ago(d,1);while(S.checks[iso(d)]){n++;d=ago(d,1)}return n}
+const total=p=>Object.values(S.checks).filter(c=>c[p]).length;
+const logged=(p,g)=>S.logs.filter(l=>l.p===p&&l.g===g).reduce((a,l)=>a+l.n,0);
+const points=()=>[0,1,2,3,4,5].reduce((a,p)=>a+total(p),0)+S.logs.reduce((a,l)=>a+l.pts,0);
+const bar=v=>`<div class="bar"><i style="width:${Math.min(100,v)}%"></i></div>`;
+const HUE=['#6c5ce7','#1d8cf8','#e0569b','#f08c00','#2fa84f','#e5484d'];
+const views={
+home(){
+ const sc=P.map((_,i)=>score(i)),n=pgi(),low=sc.indexOf(Math.min(...sc));
+ const today=Object.keys(S.checks[iso(new Date)]||{}).length;
+ return `<h1>Your growth</h1>
+ <div class="hero"><div class="ring" style="--v:${n}"><div><b>${n}</b><span>of 100</span></div></div><div><strong>${rating(n)}</strong><p>Your growth index, the average of all six pillars.</p></div></div>
+ <div class="stats"><div class="card"><b>${streak()}</b>day streak</div><div class="card"><b>${points()}</b>points</div><div class="card"><b>${today}/6</b>today</div></div>
+ <button class="on cta" data-a="tab" data-t="checkin">${today?'Update check-in':'Check in for today'}</button>
+ <h2>Pillars</h2><div class="grid">${P.map((p,i)=>`<button class="tile" style="--h:${HUE[i]}" data-a="open" data-p="${i}"><span class="row"><span class="icon">${p[0]}</span><b>${sc[i]}</b></span>${p[1]}<span class="bar" style="display:block"><i style="width:${sc[i]}%;background:var(--h)"></i></span><small>${i===low?'Focus next':'View goals'}</small></button>`).join('')}</div>`;
+},
+checkin(){
+ const c=S.checks[iso(new Date)]||{};
+ return `<h1>Today’s check-in</h1><p>${Object.values(c).filter(Boolean).length} of 6 done. Tap “Mark done” for anything you completed. Tap again to undo. It saves as you go.</p>
+ ${P.map((p,i)=>`<div class="card row"><span>${p[0]} ${p[2]}</span><button class="${c[i]?'on':''}" aria-pressed="${!!c[i]}" data-a="check" data-p="${i}">${c[i]?'✓ Done':'Mark done'}</button></div>`).join('')}`;
+},
+goals(){
+ return `<h1>This quarter’s goals</h1><div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">${P.map((p,i)=>`<button class="${i===sel?'on':''}" aria-label="${p[1]}" data-a="open" data-p="${i}">${p[0]}</button>`).join('')}</div>
+ <h2>${P[sel][1]}, score ${score(sel)}</h2>
+ ${P[sel][3].map((g,i)=>`<div class="card"><div class="row"><b>${g[0]}</b><small>${done(sel,i)} of ${target(g)}</small></div>${bar(done(sel,i)/target(g)*100)}<div class="row"><input id="n${i}" type="number" min="1" value="1" aria-label="Amount of ${g[0]}"><button class="on" data-a="log" data-g="${i}">Log progress</button></div></div>`).join('')}
+ <small>Each log earns 5 points.</small>
+ ${S.logs.length?'<p><button data-a="undo">Undo last log</button></p>':''}`;
+},
+progress(){
+ const now=new Date,y=now.getFullYear(),pts=points();
+ const L=[['Seed',0],['Explorer',501],['Builder',1501],['Achiever',3001],['Master',5001]];
+ let k=0;L.forEach((l,i)=>{if(pts>=l[1])k=i});
+ const B=[['📚 Knowledge Seeker',logged(0,0),10,'books'],['🎤 Communicator',logged(1,0),25,'presentations'],['🎨 Creator',logged(2,0),12,'projects'],['🔬 Adventurer',total(3),20,'experience days'],['💪 Athlete',total(4),100,'exercise days'],['❤️ Resilient Mind',total(5),365,'wellness days']];
+ return `<h1>Progress</h1><div class="card">${[0,1,2,3].map(q=>{const s=new Date(y,q*3,1),e=new Date(y,q*3+3,0),v=s>now?null:pgi(e<now?e:now);return `<div class="row"><span>Q${q+1}</span><small>${v===null?'Not started':v}</small></div>${bar(v||0)}`}).join('')}</div>
+ <div class="card"><b>Level: ${L[k][0]}</b>${bar(L[k+1]?pts/L[k+1][1]*100:100)}<small>${L[k+1]?L[k+1][1]-pts+' points to '+L[k+1][0]:'Top level reached'}</small></div>
+ <h2>Badges</h2>${B.map(b=>`<div class="card row"><span>${b[0]}</span><small>${b[1]>=b[2]?'Earned':b[1]+' of '+b[2]+' '+b[3]}</small></div>`).join('')}
+ <p><button data-a="reset">${confirmReset?'Tap again to erase everything':'Reset my data'}</button></p>`;
+}};
+const names={home:'Dashboard',checkin:'Check-in',goals:'Goals',progress:'Progress'};
+function render(){
+ document.getElementById('app').innerHTML=views[tab]();
+ document.getElementById('nav').innerHTML=Object.keys(names).map(t=>`<button class="${t===tab?'on':''}" data-a="tab" data-t="${t}">${names[t]}</button>`).join('');
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-a]');if(!b)return;
+ const a=b.dataset.a,p=+b.dataset.p,today=iso(new Date);
+ if(a!=='reset')confirmReset=false;
+ if(a==='tab'){tab=b.dataset.t;scrollTo(0,0)}
+ if(a==='open'){sel=p;tab='goals';scrollTo(0,0)}
+ if(a==='check'){const c=S.checks[today]||(S.checks[today]={});if(c[p])delete c[p];else c[p]=1;if(!Object.keys(c).length)delete S.checks[today]}
+ if(a==='log'){const g=+b.dataset.g,n=Math.floor(+document.getElementById('n'+g).value);if(n>0)S.logs.push({d:today,p:sel,g,n,pts:5})}
+ if(a==='undo')S.logs.pop();
+ if(a==='reset'){if(confirmReset){S={checks:{},logs:[]};confirmReset=false}else confirmReset=true}
+ save();render();
+});
+render();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
