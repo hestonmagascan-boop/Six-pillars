@@ -45,6 +45,9 @@ nav button{border:0;flex:1;max-width:116px;padding:8px 4px}
 .tile{text-align:left;padding:14px;border-radius:18px;font-weight:600}
 .tile .row b{font-size:1.9rem;font-weight:800}
 .icon{font-size:1.3rem;background:color-mix(in srgb,var(--h) 18%,transparent);border-radius:12px;padding:4px 9px}
+textarea,select,.wide{display:block;width:100%;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px;margin:8px 0}
+.chips{display:flex;gap:6px;flex-wrap:wrap}details{margin-top:10px}
+nav button{font-size:.75rem;padding:8px 0}
 </style>
 </head>
 <body>
@@ -65,12 +68,12 @@ const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const ago=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()-n);
 const qStart=d=>new Date(d.getFullYear(),Math.floor(d.getMonth()/3)*3,1);
-const target=g=>Math.ceil(g[1]/4);
+const target=g=>Math.ceil(g.target/4);
 const done=(p,g,at=new Date)=>S.logs.filter(l=>l.p===p&&l.g===g&&l.d>=iso(qStart(at))&&l.d<=iso(at)).reduce((a,l)=>a+l.n,0);
 const days=(p,n,at)=>{let c=0;for(let i=0;i<n;i++)if(S.checks[iso(ago(at,i))]?.[p])c++;return c};
 function score(p,at=new Date){
  const habit=days(p,7,at)/7;
- const goal=P[p][3].reduce((a,g,i)=>a+Math.min(1,done(p,i,at)/target(g)),0)/2;
+ const goal=G(p).reduce((a,g)=>a+Math.min(1,done(p,g.id,at)/target(g)),0)/(G(p).length||1);
  const steady=days(p,28,at)/28;
  return Math.round(habit*40+goal*40+steady*20);
 }
@@ -133,6 +136,49 @@ document.addEventListener('click',e=>{
 });
 render();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+function G(p){if(!S.goals)S.goals=P.map(x=>x[3].map((g,i)=>({id:i,name:g[0],target:g[1]})));return S.goals[p]}
+const val=id=>document.getElementById(id).value.trim();
+const monday=()=>{const d=new Date;return ago(d,(d.getDay()+6)%7)};
+const area=(f,label,v)=>`<label class="card" style="display:block"><b>${label}</b><textarea data-f="${f}" rows="3">${esc(v)}</textarea></label>`;
+let removing=null;
+Object.assign(names,{home:'Home',checkin:'Check-in',goals:'Goals',week:'Week',places:'Places',progress:'Progress'});
+const oldCheck=views.checkin,oldProgress=views.progress;
+views.checkin=()=>oldCheck()+area('note','What did you learn, or who did you really listen to?',S.notes?.[iso(new Date)]);
+views.goals=()=>`<h1>Your goals</h1><div class="chips">${P.map((p,i)=>`<button class="${i===sel?'on':''}" aria-label="${p[1]}" data-a="open" data-p="${i}">${p[0]}</button>`).join('')}</div>
+<h2>${P[sel][1]}, score ${score(sel)}</h2>
+${G(sel).map(g=>`<div class="card"><div class="row"><b>${esc(g.name)}</b><small>${done(sel,g.id)} of ${target(g)} this quarter</small></div>${bar(done(sel,g.id)/target(g)*100)}<div class="row"><input id="n${g.id}" type="number" min="1" value="1" aria-label="Amount"><button class="on" data-a="log" data-g="${g.id}">Log progress</button></div>
+<details><summary>Edit goal</summary><input class="wide" id="e${g.id}" value="${esc(g.name)}" aria-label="Goal name"><div class="row">Yearly target<input id="t${g.id}" type="number" min="1" value="${g.target}"></div><div class="row"><button data-a="edit" data-g="${g.id}">Save</button><button data-a="remove" data-g="${g.id}">${removing===g.id?'Tap again to remove':'Remove'}</button></div></details></div>`).join('')}
+<div class="card"><b>Add a goal</b><input class="wide" id="gn" placeholder="e.g. isiZulu lessons" aria-label="New goal name"><div class="row">Yearly target<input id="gt" type="number" min="1" value="12"></div><button data-a="add">Add goal</button></div>
+${S.logs.length?'<button data-a="undo">Undo last log</button>':''}
+<h2>Books and courses wish list</h2>${(S.wish||[]).map((w,i)=>w.p===sel?`<div class="card row"><span>${esc(w.t)}</span><button data-a="unwish" data-i="${i}">Remove</button></div>`:'').join('')}
+<div class="card"><input class="wide" id="wt" placeholder="Title" aria-label="Book or course title"><button data-a="wish">Add to list</button></div>`;
+const summary=()=>{const w=S.weeks?.[iso(monday())]||{},n=(new Date().getDay()+6)%7+1;return `My week so far\nGrowth index: ${pgi()}/100\n${P.map((p,i)=>`${p[0]} ${p[1]}: ${days(i,n,new Date)}/${n} days`).join('\n')}\nWent well: ${w.well||'-'}\nSlipped: ${w.slip||'-'}\nNext focus: ${w.focus||'-'}`};
+views.week=()=>{const w=S.weeks?.[iso(monday())]||{},n=(new Date().getDay()+6)%7+1;return `<h1>Weekly review</h1><div class="card">${P.map((p,i)=>`<div class="row"><span>${p[0]} ${p[1]}</span><small>${days(i,n,new Date)} of ${n} days</small></div>`).join('')}</div>${area('well','What went well',w.well)}${area('slip','What slipped',w.slip)}${area('focus','Next week’s focus',w.focus)}<button class="on cta" data-a="share">Share my week</button><p><small>Your daily reflections stay private and aren’t included.</small></p>`};
+views.places=()=>`<h1>Places and culture</h1><div class="card"><input class="wide" id="pn" placeholder="Place, event or meal" aria-label="Name"><select class="wide" id="pt" aria-label="Type"><option>Museum</option><option>Site</option><option>Event</option><option>Meal</option></select><select class="wide" id="pr" aria-label="Rating">${[5,4,3,2,1].map(r=>`<option value="${r}">${'★'.repeat(r)}</option>`).join('')}</select><textarea id="pl" rows="3" placeholder="What did you learn?" aria-label="What you learned"></textarea><button data-a="place">Save visit</button></div>
+${(S.places||[]).map((x,i)=>`<div class="card"><div class="row"><b>${esc(x.name)}</b><small>${'★'.repeat(+x.r||0)}</small></div><small>${esc(x.type)}, ${esc(x.d)}</small><p>${esc(x.learned)}</p><button data-a="unplace" data-i="${i}">Remove</button></div>`).join('')}`;
+views.progress=()=>oldProgress()+`<h2>Backup</h2><div class="card"><button data-a="backup">Download backup</button><p><label>Restore from a backup file (replaces what’s here)<input class="wide" type="file" id="restore" accept=".json,application/json"></label></p></div>`;
+document.addEventListener('input',e=>{const f=e.target.dataset.f;if(!f)return;const v=e.target.value;if(f==='note')(S.notes||={})[iso(new Date)]=v;else((S.weeks||={})[iso(monday())]||={})[f]=v;save()});
+document.addEventListener('change',e=>{if(e.target.id!=='restore'||!e.target.files[0])return;e.target.files[0].text().then(t=>{const x=JSON.parse(t);if(!x.checks||!Array.isArray(x.logs))throw 0;S=x;save();render();alert('Backup restored.')}).catch(()=>alert('That file isn’t a valid backup.'))});
+document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-a]');if(!b)return;
+ const a=b.dataset.a,g=+b.dataset.g,i=+b.dataset.i,num=id=>Math.max(1,Math.floor(+val(id))||1);
+ if(a!=='remove')removing=null;
+ const act={
+  add(){if(val('gn'))G(sel).push({id:Date.now(),name:val('gn'),target:num('gt')})},
+  edit(){const x=G(sel).find(y=>y.id===g);x.name=val('e'+g)||x.name;x.target=num('t'+g)},
+  remove(){if(removing===g){S.goals[sel]=G(sel).filter(y=>y.id!==g);removing=null}else removing=g},
+  wish(){if(val('wt'))(S.wish||=[]).push({p:sel,t:val('wt')})},
+  unwish(){S.wish.splice(i,1)},
+  place(){if(val('pn'))(S.places||=[]).unshift({d:iso(new Date),name:val('pn'),type:val('pt'),r:+val('pr'),learned:val('pl')})},
+  unplace(){if(confirm('Remove this visit?'))S.places.splice(i,1)},
+  share(){const t=summary();if(navigator.share)navigator.share({text:t}).catch(()=>{});else open('https://wa.me/?text='+encodeURIComponent(t))},
+  backup(){const l=document.createElement('a');l.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));l.download='six-pillars-backup-'+iso(new Date)+'.json';l.click()}
+ }[a];
+ if(!act)return;
+ e.stopPropagation();act();save();if(a!=='share'&&a!=='backup')render();
+},true);
+render();
 </script>
 </body>
 </html>
